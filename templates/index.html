@@ -1,0 +1,198 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>AI Web Scraper</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        .spinner { animation: spin 1s linear infinite; }
+        @keyframes spin { to { transform: rotate(360deg); } }
+    </style>
+</head>
+<body class="bg-gray-950 text-gray-100 min-h-screen">
+    <div class="max-w-6xl mx-auto px-4 py-8">
+        <!-- Header -->
+        <div class="text-center mb-10">
+            <h1 class="text-4xl font-bold text-white mb-2">AI Web Scraper</h1>
+            <p class="text-gray-400 text-lg">Describe the data you need. The AI finds and extracts it.</p>
+        </div>
+
+        <!-- Search Form -->
+        <div class="bg-gray-900 rounded-xl border border-gray-800 p-6 mb-8">
+            <div class="flex gap-3">
+                <input
+                    id="queryInput"
+                    type="text"
+                    placeholder="e.g. List of top 50 SaaS companies with name, website, and pricing"
+                    class="flex-1 bg-gray-800 border border-gray-700 rounded-lg px-4 py-3 text-white placeholder-gray-500 focus:outline-none focus:border-blue-500 focus:ring-1 focus:ring-blue-500"
+                />
+                <button
+                    id="scrapeBtn"
+                    onclick="startScrape()"
+                    class="bg-blue-600 hover:bg-blue-700 text-white font-semibold px-6 py-3 rounded-lg transition-colors"
+                >
+                    Scrape
+                </button>
+            </div>
+        </div>
+
+        <!-- Loading State -->
+        <div id="loading" class="hidden text-center py-12">
+            <svg class="spinner mx-auto h-10 w-10 text-blue-500" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
+                <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
+                <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z"></path>
+            </svg>
+            <p class="mt-4 text-gray-400 text-lg">Searching, scraping, and extracting data...</p>
+            <p class="mt-1 text-gray-500 text-sm">This may take a minute or two.</p>
+        </div>
+
+        <!-- Error State -->
+        <div id="error" class="hidden bg-red-900/30 border border-red-800 rounded-xl p-6 mb-8">
+            <p class="text-red-400 font-semibold">Error</p>
+            <p id="errorText" class="text-red-300 mt-1"></p>
+        </div>
+
+        <!-- Results -->
+        <div id="results" class="hidden">
+            <!-- Summary Cards -->
+            <div class="grid grid-cols-2 md:grid-cols-4 gap-4 mb-8">
+                <div class="bg-gray-900 border border-gray-800 rounded-xl p-4 text-center">
+                    <p class="text-gray-400 text-sm">Total Records</p>
+                    <p id="totalRecords" class="text-2xl font-bold text-white mt-1">0</p>
+                </div>
+                <div class="bg-gray-900 border border-gray-800 rounded-xl p-4 text-center">
+                    <p class="text-gray-400 text-sm">Unique Records</p>
+                    <p id="uniqueRecords" class="text-2xl font-bold text-white mt-1">0</p>
+                </div>
+                <div class="bg-gray-900 border border-gray-800 rounded-xl p-4 text-center">
+                    <p class="text-gray-400 text-sm">Pages Scraped</p>
+                    <p id="pagesScraped" class="text-2xl font-bold text-green-400 mt-1">0</p>
+                </div>
+                <div class="bg-gray-900 border border-gray-800 rounded-xl p-4 text-center">
+                    <p class="text-gray-400 text-sm">Pages Failed</p>
+                    <p id="pagesFailed" class="text-2xl font-bold text-red-400 mt-1">0</p>
+                </div>
+            </div>
+
+            <!-- Download Buttons -->
+            <div class="flex gap-3 mb-6">
+                <a id="jsonLink" href="#" class="bg-gray-800 hover:bg-gray-700 border border-gray-700 text-white px-4 py-2 rounded-lg text-sm transition-colors">
+                    Download JSON
+                </a>
+                <a id="csvLink" href="#" class="bg-gray-800 hover:bg-gray-700 border border-gray-700 text-white px-4 py-2 rounded-lg text-sm transition-colors">
+                    Download CSV
+                </a>
+            </div>
+
+            <!-- Data Table -->
+            <div class="bg-gray-900 border border-gray-800 rounded-xl overflow-hidden">
+                <div class="overflow-x-auto">
+                    <table id="dataTable" class="w-full text-sm text-left">
+                        <thead id="tableHead" class="text-xs text-gray-400 uppercase bg-gray-800/50">
+                        </thead>
+                        <tbody id="tableBody" class="divide-y divide-gray-800">
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        async function startScrape() {
+            const query = document.getElementById('queryInput').value.trim();
+            if (!query) return;
+
+            // Show loading, hide results/error
+            document.getElementById('loading').classList.remove('hidden');
+            document.getElementById('results').classList.add('hidden');
+            document.getElementById('error').classList.add('hidden');
+            document.getElementById('scrapeBtn').disabled = true;
+            document.getElementById('scrapeBtn').textContent = 'Scraping...';
+
+            try {
+                const resp = await fetch('/scrape', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ query }),
+                });
+
+                const data = await resp.json();
+
+                if (data.error) {
+                    showError(data.error);
+                    return;
+                }
+
+                showResults(data);
+            } catch (e) {
+                showError(e.message);
+            } finally {
+                document.getElementById('loading').classList.add('hidden');
+                document.getElementById('scrapeBtn').disabled = false;
+                document.getElementById('scrapeBtn').textContent = 'Scrape';
+            }
+        }
+
+        function showError(msg) {
+            document.getElementById('error').classList.remove('hidden');
+            document.getElementById('errorText').textContent = msg;
+        }
+
+        function showResults(data) {
+            document.getElementById('results').classList.remove('hidden');
+            document.getElementById('totalRecords').textContent = data.total_records;
+            document.getElementById('uniqueRecords').textContent = data.deduplicated_count;
+            document.getElementById('pagesScraped').textContent = data.target_urls_scraped;
+            document.getElementById('pagesFailed').textContent = data.target_urls_failed;
+            document.getElementById('jsonLink').href = data.json_file;
+            document.getElementById('csvLink').href = data.csv_file;
+
+            // Build table
+            const records = data.records || [];
+            if (records.length === 0) {
+                document.getElementById('tableHead').innerHTML = '<tr><th class="px-4 py-3">No data found</th></tr>';
+                document.getElementById('tableBody').innerHTML = '';
+                return;
+            }
+
+            // Collect all columns
+            const cols = new Set();
+            records.forEach(r => Object.keys(r.fields).forEach(k => cols.add(k)));
+            const colArray = Array.from(cols);
+
+            // Header
+            let headHtml = '<tr>';
+            colArray.forEach(col => {
+                headHtml += `<th class="px-4 py-3">${escapeHtml(col)}</th>`;
+            });
+            headHtml += '</tr>';
+            document.getElementById('tableHead').innerHTML = headHtml;
+
+            // Body
+            let bodyHtml = '';
+            records.forEach(r => {
+                bodyHtml += '<tr class="hover:bg-gray-800/50">';
+                colArray.forEach(col => {
+                    const val = r.fields[col] || '';
+                    bodyHtml += `<td class="px-4 py-3 text-gray-300">${escapeHtml(val)}</td>`;
+                });
+                bodyHtml += '</tr>';
+            });
+            document.getElementById('tableBody').innerHTML = bodyHtml;
+        }
+
+        function escapeHtml(str) {
+            const div = document.createElement('div');
+            div.textContent = str;
+            return div.innerHTML;
+        }
+
+        // Allow Enter key to trigger scrape
+        document.getElementById('queryInput').addEventListener('keydown', function(e) {
+            if (e.key === 'Enter') startScrape();
+        });
+    </script>
+</body>
+</html>
